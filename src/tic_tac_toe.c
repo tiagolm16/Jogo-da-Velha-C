@@ -1,8 +1,16 @@
+#include <ctype.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <stdbool.h>
+#include <string.h>
 
 #define SIZE 3
+#define NAME_SIZE 50
+
+static void clear_input_buffer(void) {
+    int ch;
+    while ((ch = getchar()) != '\n' && ch != EOF) {}
+}
 
 static void print_board(const char board[SIZE][SIZE]) {
     printf("\n");
@@ -46,20 +54,28 @@ static void reset_board(char board[SIZE][SIZE]) {
             board[i][j] = ' ';
 }
 
-static int read_move(const char board[SIZE][SIZE]) {
-    int pos;
-    while (1) {
-        printf("Escolha uma casa (1-9): ");
-        if (scanf("%d", &pos) != 1) {
-            int ch;
-            while ((ch = getchar()) != '\n' && ch != EOF) {}
+static int read_int(const char *prompt, int min, int max) {
+    int value;
+    while (true) {
+        printf("%s", prompt);
+        if (scanf("%d", &value) != 1) {
+            clear_input_buffer();
             printf("Entrada inválida. Tente novamente.\n");
             continue;
         }
-        if (pos < 1 || pos > 9) {
-            printf("Posição fora do intervalo. Tente novamente.\n");
+        clear_input_buffer();
+        if (value < min || value > max) {
+            printf("Valor fora do intervalo. Tente novamente.\n");
             continue;
         }
+        return value;
+    }
+}
+
+static int read_move(const char board[SIZE][SIZE]) {
+    int pos;
+    while (true) {
+        pos = read_int("Escolha uma casa (1-9): ", 1, 9);
         int r = (pos - 1) / SIZE;
         int c = (pos - 1) % SIZE;
         if (board[r][c] != ' ') {
@@ -70,43 +86,91 @@ static int read_move(const char board[SIZE][SIZE]) {
     }
 }
 
+static bool is_blank(const char *text) {
+    for (size_t i = 0; text[i] != '\0'; ++i) {
+        if (!isspace((unsigned char)text[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void read_player_name(const char *prompt, char *name, size_t size, char fallback) {
+    printf("%s", prompt);
+    if (!fgets(name, (int)size, stdin)) {
+        snprintf(name, size, "Jogador %c", fallback);
+        clear_input_buffer();
+        return;
+    }
+    name[strcspn(name, "\n")] = '\0';
+    if (name[0] == '\0' || is_blank(name)) {
+        snprintf(name, size, "Jogador %c", fallback);
+    }
+}
+
+static void print_instructions(void) {
+    printf("Digite o número da casa para posicionar sua jogada.\n");
+    printf("A numeração é a seguinte:\n");
+    char example[SIZE][SIZE] = {
+        {'1', '2', '3'},
+        {'4', '5', '6'},
+        {'7', '8', '9'}
+    };
+    print_board(example);
+}
+
+static void show_scoreboard(const char names[2][NAME_SIZE], const int wins[2], int draws) {
+    printf("\n=== Placar Atual ===\n");
+    printf("%s (X): %d vitória(s)\n", names[0], wins[0]);
+    printf("%s (O): %d vitória(s)\n", names[1], wins[1]);
+    printf("Empates: %d\n", draws);
+    printf("====================\n\n");
+}
+
 int main(void) {
     char board[SIZE][SIZE];
-    char player = 'X';
+    const char symbols[2] = {'X', 'O'};
+    char names[2][NAME_SIZE];
+    int wins[2] = {0, 0};
+    int draws = 0;
     int again = 0;
+
+    printf("=== Jogo da Velha (Tic-Tac-Toe) ===\n");
+    read_player_name("Nome do jogador X: ", names[0], sizeof(names[0]), 'X');
+    read_player_name("Nome do jogador O: ", names[1], sizeof(names[1]), 'O');
+    print_instructions();
 
     do {
         reset_board(board);
-        player = 'X';
+        int current = 0;
 
-        printf("=== Jogo da Velha (Tic-Tac-Toe) ===\n");
-        printf("Jogadores: X e O\n");
+        printf("Jogadores: %s (X) e %s (O)\n", names[0], names[1]);
         print_board(board);
 
-        while (1) {
-            printf("Vez do jogador %c\n", player);
+        while (true) {
+            printf("Vez de %s (%c)\n", names[current], symbols[current]);
             int pos = read_move(board);
             int r = (pos - 1) / SIZE;
             int c = (pos - 1) % SIZE;
-            board[r][c] = player;
+            board[r][c] = symbols[current];
             print_board(board);
 
-            if (is_winner(board, player)) {
-                printf("Jogador %c venceu! \\o/\\n", player);
+            if (is_winner(board, symbols[current])) {
+                printf("%s (%c) venceu! \\o/\\n", names[current], symbols[current]);
+                ++wins[current];
                 break;
             }
             if (is_draw(board)) {
                 printf("Empate!\\n");
+                ++draws;
                 break;
             }
-            player = (player == 'X') ? 'O' : 'X';
+            current = 1 - current;
         }
 
-        printf("Jogar novamente? 1=sim, 0=não: ");
-        if (scanf("%d", &again) != 1) {
-            again = 0;
-        }
-        int ch; while ((ch = getchar()) != '\n' && ch != EOF) {}
+        show_scoreboard(names, wins, draws);
+
+        again = read_int("Jogar novamente? 1=sim, 0=não: ", 0, 1);
     } while (again == 1);
 
     printf("Obrigado por jogar!\\n");
